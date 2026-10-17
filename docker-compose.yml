@@ -1,0 +1,34 @@
+# Семейное облако Nextcloud AIO в Docker Compose (эпизод 26)
+# Запуск: cp .env.example .env, поправьте пути, затем: docker compose up -d
+# Мастер-контейнер Nextcloud AIO сам создаёт и обновляет дочерние контейнеры: Apache, Nextcloud, PostgreSQL,
+# Redis, Imaginary (превью фото), Notify Push и др. Отдельно postgres, redis и imaginary здесь НЕ объявляются:
+# дубли конфликтовали бы с контейнерами, которыми управляет AIO. Imaginary включается галочкой в интерфейсе AIO.
+# Доступ: интерфейс AIO https://LISTEN_IP:8080 (самоподписанный сертификат), сам Nextcloud на APACHE_PORT.
+# Наружу порты не публикуются: LISTEN_IP=127.0.0.1, вне дома заходите через Tailscale (tailscale serve, см. README_CHECKLIST.md).
+# ВНИМАНИЕ: проброс /var/run/docker.sock даёт мастер-контейнеру права, равные root-доступу к хосту (так устроен AIO).
+
+services:
+  nextcloud-aio-mastercontainer:
+    image: ghcr.io/nextcloud-releases/all-in-one:latest   # имя образа сверьте с документацией Nextcloud AIO на дату запуска
+    container_name: nextcloud-aio-mastercontainer          # имя менять нельзя: AIO ищет его по имени
+    init: true
+    restart: always
+    volumes:
+      - nextcloud_aio_mastercontainer:/mnt/docker-aio-config   # конфигурация AIO; имя тома менять нельзя
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - "${LISTEN_IP:-127.0.0.1}:8080:8080"                 # интерфейс управления AIO
+    environment:
+      APACHE_PORT: ${APACHE_PORT:-11000}                    # порт Nextcloud за обратным прокси (Tailscale Serve)
+      APACHE_IP_BINDING: ${APACHE_IP_BINDING:-127.0.0.1}    # слушать только localhost: наружу ничего не открываем
+      NEXTCLOUD_DATADIR: ${NEXTCLOUD_DATADIR:-/srv/nextcloud-data}   # каталог данных (диск 4 ТБ); владелец 33:33 (www-data)
+      NEXTCLOUD_MEMORY_LIMIT: ${NEXTCLOUD_MEMORY_LIMIT:-4096M}
+      NEXTCLOUD_UPLOAD_LIMIT: ${NEXTCLOUD_UPLOAD_LIMIT:-16G}
+      NEXTCLOUD_MAX_TIME: ${NEXTCLOUD_MAX_TIME:-7200}
+      SKIP_DOMAIN_VALIDATION: ${SKIP_DOMAIN_VALIDATION:-true}   # доступ по имени Tailscale, а не по публичному домену
+      TZ: ${TZ:-Europe/Moscow}
+    mem_limit: 512m
+
+volumes:
+  nextcloud_aio_mastercontainer:
+    name: nextcloud_aio_mastercontainer
